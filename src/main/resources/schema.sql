@@ -5,4 +5,4 @@ CREATE TABLE IF NOT EXISTS users
     email      VARCHAR(60) NOT NULL UNIQUE,
     age        SMALLINT    NOT NULL,
     created_at TIMESTAMP   NOT NULL
-)
+);

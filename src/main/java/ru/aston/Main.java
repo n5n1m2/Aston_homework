@@ -1,10 +1,11 @@
 package ru.aston;
 
-import ru.aston.controller.ConsoleApp;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
 
+@SpringBootApplication
 public class Main {
     public static void main(String[] args) {
-        ConsoleApp app = new ConsoleApp();
-        app.start();
-        }
+        SpringApplication.run(Main.class, args);
     }
+}
