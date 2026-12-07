@@ -1,0 +1,20 @@
+spring:
+  kafka:
+    bootstrap-servers: localhost:9092
+    consumer:
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      group-id: "mail-service-consumers"
+      properties:
+        spring.json.trusted.packages: "ru.aston.dto.common"
+  mail:
+    host: localhost
+    port: 1025
+
+ru:
+  aston:
+    mail:
+      sender: noreplay@mail.ru
+      site: example.com
+server:
+  port: 9091
