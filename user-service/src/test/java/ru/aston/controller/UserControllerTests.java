@@ -6,11 +6,14 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
+import org.springframework.boot.hateoas.autoconfigure.HypermediaAutoConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultMatcher;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import ru.aston.exception.ErrorHandler;
 import ru.aston.exception.EmailConflictException;
@@ -30,10 +33,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(UserController.class)
-@Import(ErrorHandler.class)
+@Import({ErrorHandler.class, UserModelAssembler.class})
+@ImportAutoConfiguration(HypermediaAutoConfiguration.class)
 public class UserControllerTests {
 
     private static final String BASE = "/v1/users";
+    private static final String BASE_URL = "http://localhost" + BASE;
     private static final String EMAIL = "email@example.com";
     private static final long ID = 1L;
     private static final Instant CREATED_AT = Instant.parse("2026-01-01T10:00:00Z");
@@ -77,6 +82,24 @@ public class UserControllerTests {
                 .content(objectMapper.writeValueAsString(userDto));
     }
 
+    private static ResultMatcher hasUserLinks(long id) {
+        String self = BASE_URL + "/" + id;
+        return result -> {
+            jsonPath("$._links.self.href").value(self).match(result);
+            jsonPath("$._links.update.href").value(self).match(result);
+            jsonPath("$._links.delete.href").value(self + "/remove").match(result);
+        };
+    }
+
+    private static ResultMatcher hasFullUserLinks(long id, String email) {
+        return result -> {
+            hasUserLinks(id).match(result);
+            jsonPath("$._links.byEmail.href")
+                    .value(BASE_URL + "/email/" + email.replace("@", "%40"))
+                    .match(result);
+        };
+    }
+
     static Stream<Arguments> invalidUsers() {
         return Stream.of(
                 arguments(null, EMAIL, "30"),
@@ -99,7 +122,8 @@ public class UserControllerTests {
                 .andExpect(jsonPath("$.name").value("Ivan"))
                 .andExpect(jsonPath("$.email").value(EMAIL))
                 .andExpect(jsonPath("$.age").value(30))
-                .andExpect(jsonPath("$.createdAt").value(CREATED_AT.toString()));
+                .andExpect(jsonPath("$.createdAt").value(CREATED_AT.toString()))
+                .andExpect(hasFullUserLinks(ID, EMAIL));
 
         verify(userService).createUser(input);
     }
@@ -132,7 +156,9 @@ public class UserControllerTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("Petr"))
                 .andExpect(jsonPath("$.email").value("new@example.com"))
-                .andExpect(jsonPath("$.age").value(30));
+                .andExpect(jsonPath("$.age").value(30))
+                .andExpect(hasUserLinks(ID))
+                .andExpect(jsonPath("$._links.byEmail").doesNotExist());
 
         verify(userService).updateUser(input, ID);
     }
@@ -184,7 +210,8 @@ public class UserControllerTests {
                 .andExpect(jsonPath("$.name").value("Ivan"))
                 .andExpect(jsonPath("$.email").value(EMAIL))
                 .andExpect(jsonPath("$.age").value(30))
-                .andExpect(jsonPath("$.createdAt").value(CREATED_AT.toString()));
+                .andExpect(jsonPath("$.createdAt").value(CREATED_AT.toString()))
+                .andExpect(hasFullUserLinks(ID, EMAIL));
     }
 
     @ParameterizedTest(name = "getUserById: id = {0}")
@@ -211,7 +238,8 @@ public class UserControllerTests {
         mockMvc.perform(get(BASE + "/email/{email}", EMAIL))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.userId").value(ID))
-                .andExpect(jsonPath("$.email").value(EMAIL));
+                .andExpect(jsonPath("$.email").value(EMAIL))
+                .andExpect(hasFullUserLinks(ID, EMAIL));
     }
 
     @Test

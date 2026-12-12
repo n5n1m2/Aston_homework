@@ -1,4 +1,7 @@
 spring:
+  jackson:
+    mapper:
+      sort-properties-alphabetically: false
   kafka:
     bootstrap-servers: localhost:9092
 
@@ -6,8 +9,6 @@ spring:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
       retries: 5
-      
-
   jpa:
     hibernate:
       ddl-auto: validate
