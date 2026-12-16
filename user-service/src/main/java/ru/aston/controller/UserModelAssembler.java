@@ -28,7 +28,6 @@ public class UserModelAssembler {
         return List.of(
                 linkTo(methodOn(UserController.class).getUserById(id)).withSelfRel(),
                 linkTo(methodOn(UserController.class).updateUser(null, id)).withRel("update"),
-                // removeUser возвращает void, поэтому methodOn тут не подходит
                 linkTo(methodOn(UserController.class).getUserById(id)).slash("remove").withRel("delete"));
     }
 }
