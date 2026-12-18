@@ -1,0 +1,64 @@
+spring:
+  cloud:
+    gateway:
+      server:
+        webflux:
+          discovery:
+            locator:
+              enabled: false
+          routes:
+            - id: user-service
+              uri: lb://user-service
+              predicates:
+                - Path=/v1/users/**
+              filters:
+                - name: CircuitBreaker
+                  args:
+                    name: userServiceCB
+                    fallbackUri: forward:/fallback/user-service
+                    statusCodes:
+                      - 502
+                      - 503
+                      - 504
+            - id: mail-service
+              uri: lb://mail-service
+              predicates:
+                - Path=/v1/mail/**
+              filters:
+                - name: CircuitBreaker
+                  args:
+                    name: mailServiceCB
+                    fallbackUri: forward:/fallback/mail-service
+                    statusCodes:
+                      - 502
+                      - 503
+                      - 504
+
+server:
+  port: 8080
+
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        slidingWindowType: COUNT_BASED
+        slidingWindowSize: 10
+        minimumNumberOfCalls: 5
+        failureRateThreshold: 50
+        waitDurationInOpenState: 10s
+        permittedNumberOfCallsInHalfOpenState: 3
+        automaticTransitionFromOpenToHalfOpenEnabled: true
+    instances:
+      userServiceCB:
+        baseConfig: default
+      mailServiceCB:
+        baseConfig: default
+  timelimiter:
+    configs:
+      default:
+        timeoutDuration: 5s
+    instances:
+      userServiceCB:
+        baseConfig: default
+      mailServiceCB:
+        baseConfig: default
