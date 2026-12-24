@@ -1,0 +1,119 @@
+services:
+  kafka:
+    image: confluentinc/confluent-local:7.4.3
+    hostname: kafka
+    container_name: kafka
+    ports:
+      - "9092:9092"
+      - "9101:9101"
+    restart: unless-stopped
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: 'broker,controller'
+      KAFKA_CONTROLLER_QUORUM_VOTERS: '1@kafka:29093'
+      KAFKA_LISTENERS: 'PLAINTEXT://kafka:29092,CONTROLLER://kafka:29093,PLAINTEXT_HOST://0.0.0.0:9092'
+      KAFKA_ADVERTISED_LISTENERS: 'PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092'
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: 'CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT'
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_JMX_PORT: 9101
+      KAFKA_JMX_HOSTNAME: localhost
+      CLUSTER_ID: 'K0EA9p0yEe6MkAAAAkKsEg'
+    healthcheck:
+      test: ["CMD-SHELL", "JMX_PORT= KAFKA_JMX_PORT= kafka-topics --bootstrap-server kafka:29092 --list"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+
+  kafka-init-topics:
+    image: confluentinc/confluent-local:7.4.3
+    container_name: kafka-init-topics
+    depends_on:
+      kafka:
+        condition: service_healthy
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        kafka-topics --bootstrap-server kafka:29092 --create --if-not-exists --topic user-created --partitions 1 --replication-factor 1 &&
+        kafka-topics --bootstrap-server kafka:29092 --create --if-not-exists --topic user-delete --partitions 1 --replication-factor 1
+
+  discovery:
+    build: ./discovery
+    container_name: discovery
+
+  config-server:
+    build: ./config-server
+    container_name: config-server
+    depends_on:
+      - discovery
+    restart: on-failure
+    environment:
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://discovery:8761/eureka/
+
+  gateway-server:
+    build: ./gateway
+    container_name: gateway-server
+    ports:
+      - "8080:8080"
+    depends_on:
+      - config-server
+      - user-service
+      - mail-service
+    restart: on-failure
+    environment:
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://discovery:8761/eureka/
+
+  user-service:
+    build: ./user-service
+    image: user-service
+    container_name: user-service
+    depends_on:
+      config-server:
+        condition: service_started
+      db:
+        condition: service_healthy
+      kafka-init-topics:
+        condition: service_completed_successfully
+    restart: on-failure
+    environment:
+      - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:29092
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://discovery:8761/eureka/
+      - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:29092
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://db:5432/Aston
+      - SPRING_DATASOURCE_USERNAME=name
+      - SPRING_DATASOURCE_PASSWORD=password
+
+  mail-service:
+    build: ./mail-service
+    image: mail-service
+    container_name: mail-service
+    depends_on:
+      config-server:
+        condition: service_started
+      kafka-init-topics:
+        condition: service_completed_successfully
+    restart: on-failure
+    environment:
+      - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:29092
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://discovery:8761/eureka/
+
+  db:
+    image: postgres:16.1
+    container_name: db
+    ports:
+      - "6541:5432"
+    environment:
+      - POSTGRES_USER=name
+      - POSTGRES_PASSWORD=password
+      - POSTGRES_DB=Aston
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U name -d Aston"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  pgdata:
